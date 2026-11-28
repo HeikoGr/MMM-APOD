@@ -24,6 +24,7 @@ Module.register("MMM-APOD", {
 		showTitle: true,
 		showDescription: false,
 		useShortDescription: true,
+		descriptionPopup: true, // a click on the picture shows the full description, the next click closes it
 
 		initialLoadDelay: 0, // 0 seconds delay
 		retryDelay: 2500, // first retry after 2.5 seconds, doubling up to updateInterval
@@ -42,6 +43,14 @@ Module.register("MMM-APOD", {
 		this.failures = 0;
 		this.backgrounded = this.data.position === "fullscreen_below";
 		if (this.backgrounded) this.data.header = null;
+		this.popup = null;
+		// Capture phase on document: the closing click is swallowed before it reaches its target, so it only
+		// closes the popup (a click on the picture would otherwise reopen it at once).
+		this.closePopupOnClick = (event) => {
+			event.stopPropagation();
+			event.preventDefault();
+			this.closePopup();
+		};
 
 		this.scheduleUpdate(this.config.initialLoadDelay);
 	},
@@ -63,6 +72,7 @@ Module.register("MMM-APOD", {
 			background.style.backgroundSize = this.config.backgroundSize;
 			background.style.backgroundPosition = this.config.backgroundPosition;
 			background.style.backgroundImage = `url("${encodeURI(apod.url)}")`;
+			this.addPopupTrigger(background);
 			wrapper.appendChild(background);
 
 			if (this.config.backgroundOverlay) {
@@ -83,6 +93,7 @@ Module.register("MMM-APOD", {
 		if (Number(this.config.maxMediaHeight) !== 0) image.style.maxHeight = `${this.config.maxMediaHeight}px`;
 		image.src = apod.url;
 		image.alt = apod.alt;
+		this.addPopupTrigger(image);
 		wrapper.appendChild(image);
 
 		// The API leaves copyright out (or empty) for public-domain pictures.
@@ -104,6 +115,43 @@ Module.register("MMM-APOD", {
 		}
 
 		return wrapper;
+	},
+
+	/** Makes the picture open the description popup on click (when enabled and there is a description). */
+	addPopupTrigger: function (element) {
+		if (!this.config.descriptionPopup || !this.apod?.description) return;
+		element.className = `${element.className} popup-trigger`.trim();
+		element.addEventListener("click", () => this.openPopup());
+	},
+
+	/**
+	 * Shows title, full description and copyright above everything else. It hangs on document.body, not in the
+	 * module's wrapper, so a DOM update of the module does not remove it.
+	 */
+	openPopup: function () {
+		const { apod } = this;
+		if (this.popup || !apod?.description) return;
+		const popup = document.createElement("div");
+		popup.className = "MMM-APOD-popup";
+		popup.appendChild(this.textDiv("bright medium title", apod.title));
+		popup.appendChild(this.textDiv("normal small text", apod.description));
+		if (apod.copyright) popup.appendChild(this.textDiv("dimmed xsmall", `© ${apod.copyright}`));
+		document.body.appendChild(popup);
+		this.popup = popup;
+		// The opening click has already passed document's capture phase, so it does not close the popup again.
+		document.addEventListener("click", this.closePopupOnClick, true);
+	},
+
+	closePopup: function () {
+		if (!this.popup) return;
+		document.removeEventListener("click", this.closePopupOnClick, true);
+		this.popup.remove();
+		this.popup = null;
+	},
+
+	/** Hidden by MMM-Carousel or another module: an open popup goes with it. */
+	suspend: function () {
+		this.closePopup();
 	},
 
 	textDiv: (className, text) => {

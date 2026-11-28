@@ -8,20 +8,59 @@ const SOURCE = fs.readFileSync(path.join(__dirname, "..", "MMM-APOD.js"), "utf8"
 const FIXTURE = require("./fixtures/apod-basic.json");
 const HOUR = 60 * 60 * 1000;
 
-/** Minimal DOM: enough for getDom (createElement, textContent, appendChild, style). */
+/** Listener bookkeeping shared by fake elements and the fake document: `dispatch` calls them in order. */
+function eventTarget(target) {
+	target.listeners = [];
+	target.addEventListener = (type, fn, capture = false) => target.listeners.push({ type, fn, capture });
+	target.removeEventListener = (type, fn, capture = false) => {
+		target.listeners = target.listeners.filter((l) => !(l.type === type && l.fn === fn && l.capture === capture));
+	};
+	return target;
+}
+
+/** Minimal DOM: enough for getDom (createElement, textContent, appendChild, style) and the popup. */
 function fakeDocument() {
-	const createElement = (tagName) => ({
-		tagName: tagName.toUpperCase(),
-		children: [],
-		style: {},
-		textContent: "",
-		className: "",
-		appendChild(child) {
-			this.children.push(child);
-			return child;
+	const createElement = (tagName) =>
+		eventTarget({
+			tagName: tagName.toUpperCase(),
+			children: [],
+			style: {},
+			textContent: "",
+			className: "",
+			parent: null,
+			appendChild(child) {
+				this.children.push(child);
+				child.parent = this;
+				return child;
+			},
+			remove() {
+				if (!this.parent) return;
+				this.parent.children = this.parent.children.filter((child) => child !== this);
+				this.parent = null;
+			},
+		});
+	return eventTarget({ createElement, body: createElement("body") });
+}
+
+/**
+ * A click on `target` as the browser dispatches it: document's capture listeners first (they may stop the event),
+ * then the target's own listeners. Returns the event so callers can check whether it was swallowed.
+ */
+function click(document, target) {
+	const event = {
+		type: "click",
+		stopped: false,
+		defaultPrevented: false,
+		stopPropagation() {
+			this.stopped = true;
 		},
-	});
-	return { createElement };
+		preventDefault() {
+			this.defaultPrevented = true;
+		},
+	};
+	for (const l of [...document.listeners]) if (l.type === "click" && l.capture) l.fn(event);
+	if (!event.stopped) for (const l of [...target.listeners]) if (l.type === "click") l.fn(event);
+	return event;
 }
 
 /**
@@ -75,7 +114,7 @@ function loadModule({ respond, config = {}, position = "top_left" } = {}) {
 		now = until;
 	}
 	const nextIn = () => (timers.length ? Math.min(...timers.map((t) => t.at)) - now : null);
-	return { module, requests, errors, advance, nextIn };
+	return { module, requests, errors, advance, nextIn, document: sandbox.document };
 }
 
 const ok = () => ({ status: 200, json: async () => FIXTURE.slice(0, 1) });
@@ -198,4 +237,73 @@ test("the alt text comes from the API, the title is the fallback", () => {
 	assert.equal(module.apod.alt, "A picture");
 	module.processAPOD({ media_type: "image", hdurl: "h", title: "T" });
 	assert.equal(module.apod.alt, "T");
+});
+
+/** A module with one processed picture, as getDom renders it. */
+function withPicture(options = {}) {
+	const loaded = loadModule({ respond: ok, ...options });
+	loaded.module.start();
+	loaded.module.processAPOD({
+		media_type: "image",
+		hdurl: "https://x/y.jpg",
+		title: "Title",
+		copyright: "Someone",
+		explanation: "Explanation: The <b>full</b> description.",
+	});
+	return loaded;
+}
+const findImage = (dom) => dom.children.find((child) => child.tagName === "IMG");
+
+test("a click on the picture opens the full description; the next click anywhere closes it and is swallowed", () => {
+	const { module, document } = withPicture({ config: { maxDescriptionLength: 5 } });
+	const image = findImage(module.getDom());
+	assert.match(image.className, /popup-trigger/);
+
+	click(document, image);
+	assert.equal(document.body.children.length, 1);
+	const popup = document.body.children[0];
+	assert.equal(popup.className, "MMM-APOD-popup");
+	assert.deepEqual(
+		popup.children.map((child) => child.textContent),
+		["Title", "The full description.", "© Someone"],
+		"plain text, full length regardless of maxDescriptionLength",
+	);
+
+	const elsewhere = document.createElement("div");
+	const closing = click(document, elsewhere);
+	assert.equal(document.body.children.length, 0);
+	assert.ok(closing.stopped && closing.defaultPrevented, "the closing click does not reach its target");
+	assert.equal(document.listeners.length, 0, "no listener left behind");
+
+	click(document, image);
+	assert.equal(click(document, image).stopped, true, "a click on the picture closes instead of reopening");
+	assert.equal(document.body.children.length, 0);
+});
+
+test("the background picture (fullscreen_below) opens the popup as well", () => {
+	const { module, document } = withPicture({ position: "fullscreen_below" });
+	const background = module.getDom().children.find((child) => child.className.startsWith("background"));
+	click(document, background);
+	assert.equal(document.body.children.length, 1);
+});
+
+test("hiding the module (e.g. a carousel slide change) closes the popup", () => {
+	const { module, document } = withPicture();
+	click(document, findImage(module.getDom()));
+	module.suspend();
+	assert.equal(document.body.children.length, 0);
+	assert.equal(document.listeners.length, 0);
+});
+
+test("no popup when descriptionPopup is off or there is no description", () => {
+	const off = withPicture({ config: { descriptionPopup: false } });
+	const image = findImage(off.module.getDom());
+	assert.equal(image.listeners.length, 0);
+	assert.doesNotMatch(image.className, /popup-trigger/);
+
+	const { module, document } = loadModule({ respond: ok });
+	module.start();
+	module.processAPOD({ media_type: "image", hdurl: "h", title: "T" });
+	click(document, findImage(module.getDom()));
+	assert.equal(document.body.children.length, 0);
 });
