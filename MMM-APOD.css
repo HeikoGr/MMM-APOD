@@ -14,3 +14,34 @@
 .region.fullscreen.below .MMM-APOD .background {
 	background-repeat: no-repeat;
 }
+
+.MMM-APOD .popup-trigger {
+	cursor: pointer;
+}
+
+/* Lives on document.body (see openPopup), above all regions. */
+.MMM-APOD-popup {
+	position: fixed;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	z-index: 1000;
+	box-sizing: border-box;
+	width: min(900px, 90vw);
+	max-height: 85vh;
+	overflow-y: auto;
+	padding: 1.5em 2em;
+	border: 1px solid #666;
+	border-radius: 8px;
+	background: rgba(0, 0, 0, 0.95);
+	text-align: left;
+}
+
+.MMM-APOD-popup .title {
+	margin-bottom: 0.5em;
+}
+
+.MMM-APOD-popup .text {
+	line-height: 1.5;
+	margin-bottom: 0.75em;
+}

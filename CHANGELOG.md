@@ -5,6 +5,11 @@ here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Added
+
+- A click on the picture shows the full description from NASA in a popup; the next click anywhere closes it
+  (`descriptionPopup`, on by default). Hiding the module, e.g. by a carousel slide change, closes it too.
+
 ### Fixed
 
 - Load the picture from NASA's new APOD API (`science.nasa.gov/wp-json/wp/v2/apod-basic/`) after the

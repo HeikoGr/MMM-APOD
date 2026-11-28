@@ -84,6 +84,7 @@ The following properties can be configured:
 | `showTitle`                  | Show the title. <br><br> **Possible values:** `true` or `false` <br> **Default value:** `true`
 | `showDescription`            | Show the description. <br><br> **Possible values:** `true` or `false` <br> **Default value:** `false`
 | `useShortDescription`        | Short the description. <br><br> **Possible values:** `true` or `false` <br> **Default value:** `true`
+| `descriptionPopup`           | A click (or tap) on the picture shows the full description in a popup; the next click anywhere closes it. That closing click only closes the popup and does not reach what lies beneath. Also works on the background picture (`fullscreen_below`) where no other module covers it. <br><br> **Possible values:** `true` or `false` <br> **Default value:** `true`
 | `initialLoadDelay`           | The initial delay before loading. (Milliseconds) <br><br> **Possible values:** `0` - `5000` <br> **Default value:**  `0`
 | `retryDelay`                 | The delay before the first retry after a failed request; it doubles with every further failure, up to `updateInterval`. A `Retry-After` from NASA takes precedence. (Milliseconds) <br><br> **Possible values:** `1000` - `60000` <br> **Default value:**  `2500`
 | `apiBase`                    | The NASA API base URL. <br><br> **Default value:**  `'https://science.nasa.gov/wp-json/wp/v2/'`
